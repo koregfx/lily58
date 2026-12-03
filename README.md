@@ -52,6 +52,20 @@ Layout adaptado desde tu configuración QMK de Corne a las 58 teclas de la Halcy
 - **4 — Isaac:** capa de juego (`WASD` + flechas); vuelve a Base con la tecla `T`.
 - **5 — Work:** navegación con `HOME`/`END`, flechas y `RALT`; vuelve a Base con la tecla `T`.
 
+## App de escritorio para descargar y flashear (`tools/lily58_flasher.py`)
+
+Incluye una aplicación de escritorio GTK3 para Ubuntu que consulta GitHub Actions, descarga la última build `.zip`, detecta automáticamente el teclado en modo bootloader (`INFO_UF2.TXT`) y flashea izquierda o derecha con un botón:
+
+```bash
+# Ejecutar directamente
+./tools/lily58_flasher.py
+
+# Instalar acceso directo en el menú de aplicaciones de Ubuntu
+./tools/install-desktop-entry.sh
+```
+
+> Para descargar artefactos desde GitHub Actions, inicia sesión con `gh auth login` o guarda un Personal Access Token (permiso `Actions: Read-only`) en el botón **Token** de la propia app. También puedes cargar un `.zip` descargado manualmente desde el navegador.
+
 ## Personalización avanzada (opcional)
 
 - **Keymap por código:** edita `config/halcyon_lily58.keymap`.
