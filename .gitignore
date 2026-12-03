@@ -1,0 +1,11 @@
+# Local ZMK / West build artifacts
+.west/
+build/
+*.uf2
+*.bin
+*.hex
+
+# Editor & OS files
+.DS_Store
+.vscode/
+*.swp
