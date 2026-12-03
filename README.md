@@ -47,8 +47,8 @@ Layout adaptado desde tu configuración QMK de Corne a las 58 teclas de la Halcy
 - **2 — Symbol:** todos tus símbolos del Corne (`{}`, `()`, `[]`, `<>`, operadores y puntuación).
 - **3 — Adjust (`NUMBER + SIMBOL`):**
   - Fila superior izquierda: `BT_CLR` y perfiles Bluetooth `BT_SEL 0..4`.
-  - Fila superior derecha (`6`): `&studio_unlock`.
-  - Bootloader (`&bootloader`), reset (`&sys_reset`), controles RGB, multimedia y accesos a las capas **Work** e **Isaac**.
+  - Fila superior derecha: `6` = `&studio_unlock`, esquina derecha (`` ` ``) = `&bootloader` (mitad derecha).
+  - Bootloader mitad izquierda (`TAB` → `&bootloader`), reset (`&sys_reset`), controles RGB, multimedia y accesos a las capas **Work** e **Isaac**.
 - **4 — Isaac:** capa de juego (`WASD` + flechas); vuelve a Base con la tecla `T`.
 - **5 — Work:** navegación con `HOME`/`END`, flechas y `RALT`; vuelve a Base con la tecla `T`.
 
