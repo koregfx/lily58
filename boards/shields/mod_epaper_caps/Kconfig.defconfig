@@ -1,0 +1,13 @@
+if SHIELD_MOD_EPAPER_CAPS
+
+config HALCYON_EPAPER_CAPS_WIDGET
+    bool "Custom Halcyon epaper status widget with Caps Lock indicator"
+    default y
+    select LV_FONT_MONTSERRAT_16
+    select LV_FONT_MONTSERRAT_18
+    select LV_FONT_MONTSERRAT_14
+    select LV_FONT_UNSCII_8
+    select LV_USE_IMAGE
+    select LV_USE_CANVAS
+
+endif # SHIELD_MOD_EPAPER_CAPS
