@@ -1,0 +1,6 @@
+/*
+ * Empty overlay required for Zephyr shield discovery.
+ */
+
+/ {
+};
