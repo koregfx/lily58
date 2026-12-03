@@ -54,13 +54,16 @@ Layout adaptado desde tu configuración QMK de Corne a las 58 teclas de la Halcy
 
 ## App de escritorio para descargar y flashear (`tools/lily58_flasher.py`)
 
-Incluye una aplicación de escritorio GTK3 para Ubuntu que consulta GitHub Actions, descarga la última build `.zip`, detecta automáticamente el teclado en modo bootloader (`INFO_UF2.TXT`) y flashea izquierda o derecha con un botón:
+Incluye una aplicación de escritorio GTK3 compatible con **WSL2 (Windows)** y **Ubuntu nativo** que consulta GitHub Actions, descarga la última build `.zip`, detecta automáticamente el teclado en modo bootloader (`INFO_UF2.TXT`, incluyendo unidades USB de Windows como `D:\`/`E:\` desde WSL2) y flashea izquierda o derecha con un botón:
 
 ```bash
-# Ejecutar directamente
+# Ejecutar directamente (en WSL2 abre la ventana en Windows vía WSLg)
 ./tools/lily58_flasher.py
 
-# Instalar acceso directo en el menú de aplicaciones de Ubuntu
+# Crear acceso directo en el escritorio de Windows (WSL2)
+./tools/install-windows-shortcut.sh
+
+# O en el menú de aplicaciones (Ubuntu nativo)
 ./tools/install-desktop-entry.sh
 ```
 

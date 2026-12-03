@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-Halcyon Lily58 Flasher — Desktop app for Ubuntu (GTK3)
+Halcyon Lily58 Flasher — Desktop app for Ubuntu / WSL2 (GTK3)
 Downloads latest ZMK firmware artifacts from GitHub Actions and flashes
-left/right halves automatically when bootloader drive is detected.
+left/right halves automatically when a UF2 bootloader drive is detected
+(supports both native Linux mounts and WSL2 -> Windows removable USB drives).
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import errno
 import io
 import json
 import os
+import platform
 import shutil
 import stat
 import subprocess
@@ -38,6 +40,31 @@ CACHE_DIR = Path.home() / ".cache" / "lily58-flasher" / "latest"
 
 UF2_MAGIC_START0 = b"UF2\n"
 UF2_MAGIC_START1 = b"\x57\x51\x5d\x9e"
+
+POWERSHELL_CANDIDATES = (
+    "powershell.exe",
+    "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
+)
+
+PS_FIND_UF2_SCRIPT = r"""
+$ErrorActionPreference = 'SilentlyContinue'
+$res = @()
+foreach ($d in Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=2') {
+    $root = $d.DeviceID + '\'
+    $info = Join-Path $root 'INFO_UF2.TXT'
+    if (Test-Path -LiteralPath $info) {
+        $lines = Get-Content -LiteralPath $info -TotalCount 5
+        $model = ($lines | Where-Object { $_ -like 'Model:*' } | Select-Object -First 1)
+        if ($model) { $model = $model.Substring(6).Trim() } else { $model = ($lines | Select-Object -First 1) }
+        $res += [PSCustomObject]@{
+            drive = $root
+            label = if ($d.VolumeName) { $d.VolumeName } else { $d.DeviceID }
+            model = if ($model) { $model } else { 'UF2 Bootloader' }
+        }
+    }
+}
+if ($res.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject @($res) -Compress }
+"""
 
 CSS = b"""
 window {
@@ -126,6 +153,34 @@ textview, textview text {
 """
 
 
+def is_wsl() -> bool:
+    return bool(os.environ.get("WSL_DISTRO_NAME")) or "microsoft" in platform.release().lower()
+
+
+def find_powershell() -> Optional[str]:
+    for cand in POWERSHELL_CANDIDATES:
+        resolved = shutil.which(cand) or (cand if Path(cand).is_file() else None)
+        if resolved:
+            return resolved
+    return None
+
+
+def to_windows_path(linux_path: Path) -> str:
+    if shutil.which("wslpath"):
+        res = subprocess.run(
+            ["wslpath", "-w", str(linux_path)],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip()
+    distro = os.environ.get("WSL_DISTRO_NAME", "Ubuntu-22.04")
+    win_rel = str(linux_path.resolve()).replace("/", "\\")
+    return f"\\\\wsl.localhost\\{distro}{win_rel}"
+
+
 def load_config() -> dict:
     if CONFIG_FILE.exists():
         try:
@@ -174,8 +229,45 @@ def is_valid_uf2(path: Path) -> bool:
         return False
 
 
-def find_uf2_bootloader_drives() -> list[dict]:
-    """Return mounted UF2 bootloader drives by checking for INFO_UF2.TXT."""
+def find_uf2_drives_windows() -> list[dict]:
+    """Detect removable Windows USB drives containing INFO_UF2.TXT from WSL."""
+    ps = find_powershell()
+    if not ps:
+        return []
+    try:
+        res = subprocess.run(
+            [ps, "-NoProfile", "-NonInteractive", "-Command", PS_FIND_UF2_SCRIPT],
+            capture_output=True,
+            text=True,
+            timeout=6,
+            check=False,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return []
+        raw = json.loads(res.stdout.strip())
+        if isinstance(raw, dict):
+            raw = [raw]
+        drives: list[dict] = []
+        for item in raw:
+            drive_root = item.get("drive")
+            if not drive_root:
+                continue
+            drives.append(
+                {
+                    "backend": "windows",
+                    "display_path": drive_root,
+                    "win_root": drive_root,
+                    "label": item.get("label") or drive_root,
+                    "model": item.get("model") or "UF2 Bootloader",
+                }
+            )
+        return drives
+    except Exception:
+        return []
+
+
+def find_uf2_drives_linux() -> list[dict]:
+    """Return mounted native Linux UF2 bootloader drives by checking for INFO_UF2.TXT."""
     candidates: list[Path] = []
     user = os.environ.get("USER", "")
     search_roots = [
@@ -214,6 +306,8 @@ def find_uf2_bootloader_drives() -> list[dict]:
                 pass
             drives.append(
                 {
+                    "backend": "linux",
+                    "display_path": str(mount),
                     "path": mount,
                     "label": mount.name,
                     "model": model or bootloader or "UF2 Bootloader",
@@ -223,8 +317,8 @@ def find_uf2_bootloader_drives() -> list[dict]:
 
 
 def try_automount_uf2_block_device() -> Optional[str]:
-    """If an unmounted USB bootloader partition exists, try mounting via udisksctl."""
-    if not shutil.which("lsblk") or not shutil.which("udisksctl"):
+    """On native Linux, if an unmounted USB bootloader partition exists, mount via udisksctl."""
+    if is_wsl() or not shutil.which("lsblk") or not shutil.which("udisksctl"):
         return None
     try:
         res = subprocess.run(
@@ -267,6 +361,14 @@ def try_automount_uf2_block_device() -> Optional[str]:
     return walk(data.get("blockdevices") or [])
 
 
+def find_uf2_bootloader_drives() -> list[dict]:
+    if is_wsl():
+        win_drives = find_uf2_drives_windows()
+        if win_drives:
+            return win_drives
+    return find_uf2_drives_linux()
+
+
 def discover_cached_uf2() -> tuple[Optional[Path], Optional[Path]]:
     left_uf2: Optional[Path] = None
     right_uf2: Optional[Path] = None
@@ -284,9 +386,10 @@ def discover_cached_uf2() -> tuple[Optional[Path], Optional[Path]]:
 class Lily58FlasherWindow(Gtk.Window):
     def __init__(self) -> None:
         super().__init__(title="Halcyon Lily58 Flasher")
-        self.set_default_size(600, 620)
+        self.set_default_size(610, 630)
         self.set_border_width(14)
 
+        self.wsl_mode = is_wsl()
         self.left_uf2: Optional[Path] = None
         self.right_uf2: Optional[Path] = None
         self.latest_run: Optional[dict] = None
@@ -294,14 +397,21 @@ class Lily58FlasherWindow(Gtk.Window):
         self.armed_side: Optional[str] = None  # "left" | "right" | None
         self.is_flashing: bool = False
         self.is_downloading: bool = False
+        self._poll_busy: bool = False
 
         self._apply_css()
         self._build_ui()
         self._load_local_cache()
 
-        # Start polling bootloader drives every 1s
-        GLib.timeout_add(1000, self._poll_bootloader)
-        # Fetch latest build status from GitHub
+        if self.wsl_mode:
+            ps = find_powershell()
+            if ps:
+                self._log("Modo WSL2 activo: detectando unidades bootloader USB de Windows.")
+            else:
+                self._log("⚠️ WSL2 detectado pero no se encontró powershell.exe en PATH.")
+
+        # Poll bootloader drives in background thread every 1.5s (never blocks UI)
+        GLib.timeout_add(1500, self._schedule_poll)
         self._refresh_github_status()
 
     def _apply_css(self) -> None:
@@ -323,7 +433,8 @@ class Lily58FlasherWindow(Gtk.Window):
         title = Gtk.Label(label="⌨️  Halcyon Lily58 Flasher")
         title.set_xalign(0)
         title.get_style_context().add_class("title-label")
-        subtitle = Gtk.Label(label=f"Repositorio: github.com/{REPO_OWNER}/{REPO_NAME}")
+        mode_tag = " · WSL2 → USB Windows" if self.wsl_mode else " · Linux"
+        subtitle = Gtk.Label(label=f"github.com/{REPO_OWNER}/{REPO_NAME}{mode_tag}")
         subtitle.set_xalign(0)
         subtitle.get_style_context().add_class("subtitle-label")
         title_box.pack_start(title, False, False, 0)
@@ -543,7 +654,6 @@ class Lily58FlasherWindow(Gtk.Window):
                     text = f"🔴 Última build: {status}/{conclusion} ({sha}): {msg}"
                     cls = "status-err"
 
-                # Find latest successful run for downloading
                 best_run = next(
                     (run for run in runs if run.get("status") == "completed" and run.get("conclusion") == "success"),
                     None,
@@ -706,6 +816,16 @@ class Lily58FlasherWindow(Gtk.Window):
             "Cancelar", Gtk.ResponseType.CANCEL,
             "Abrir", Gtk.ResponseType.OK,
         )
+        # In WSL, start in Windows Downloads folder if accessible
+        if self.wsl_mode:
+            win_users = Path("/mnt/c/Users")
+            if win_users.is_dir():
+                for candidate in win_users.iterdir():
+                    dl = candidate / "Downloads"
+                    if dl.is_dir() and candidate.name not in ("Public", "Default", "All Users"):
+                        dialog.set_current_folder(str(dl))
+                        break
+
         flt = Gtk.FileFilter()
         flt.set_name("Archivos firmware (*.zip, *.uf2)")
         flt.add_pattern("*.zip")
@@ -734,28 +854,43 @@ class Lily58FlasherWindow(Gtk.Window):
         except Exception as e:
             self._log(f"❌ Error cargando archivo: {e}")
 
-    def _poll_bootloader(self) -> bool:
-        if self.is_flashing:
+    def _schedule_poll(self) -> bool:
+        if self.is_flashing or self._poll_busy:
             return True
+        self._poll_busy = True
 
-        drives = find_uf2_bootloader_drives()
-        if not drives:
-            # Check in background if unmounted UF2 device needs mounting
-            mounted_dev = try_automount_uf2_block_device()
-            if mounted_dev:
-                self._log(f"Montada automáticamente unidad bootloader ({mounted_dev}).")
+        def worker():
+            try:
                 drives = find_uf2_bootloader_drives()
+                if not drives and not self.wsl_mode:
+                    mounted_dev = try_automount_uf2_block_device()
+                    if mounted_dev:
+                        self._log(f"Montada automáticamente unidad bootloader ({mounted_dev}).")
+                        drives = find_uf2_bootloader_drives()
+                GLib.idle_add(self._apply_poll_result, drives)
+            finally:
+                self._poll_busy = False
+
+        threading.Thread(target=worker, daemon=True).start()
+        return True
+
+    def _apply_poll_result(self, drives: list[dict]) -> bool:
+        if self.is_flashing:
+            return False
 
         if drives:
             drv = drives[0]
-            changed = self.current_drive is None or self.current_drive["path"] != drv["path"]
+            changed = (
+                self.current_drive is None
+                or self.current_drive["display_path"] != drv["display_path"]
+            )
             self.current_drive = drv
             self.drive_lbl.set_text(
-                f"🟢 Bootloader detectado: {drv['label']} ({drv['model']}) — {drv['path']}"
+                f"🟢 Bootloader detectado: {drv['label']} ({drv['model']}) — {drv['display_path']}"
             )
             self._set_status_style(self.drive_lbl, "status-ok")
             if changed:
-                self._log(f"Detectado teclado en bootloader: {drv['path']} ({drv['model']})")
+                self._log(f"Detectado teclado en bootloader: {drv['display_path']} ({drv['model']})")
             if self.armed_side:
                 side = self.armed_side
                 self.armed_side = None
@@ -774,7 +909,7 @@ class Lily58FlasherWindow(Gtk.Window):
                 self.drive_lbl.set_text("⚪ Esperando teclado en modo bootloader...")
                 self._set_status_style(self.drive_lbl, "status-muted")
 
-        return True
+        return False
 
     def _on_flash_clicked(self, side: str) -> None:
         uf2 = self.left_uf2 if side == "left" else self.right_uf2
@@ -782,7 +917,7 @@ class Lily58FlasherWindow(Gtk.Window):
             self._log("❌ Descarga o carga primero el firmware.")
             return
 
-        if self.current_drive and self.current_drive["path"].is_dir():
+        if self.current_drive:
             self._start_flash(side, self.current_drive)
         else:
             self.armed_side = side
@@ -798,6 +933,46 @@ class Lily58FlasherWindow(Gtk.Window):
         self._log("Espera de flasheo cancelada.")
         self._update_buttons_state()
 
+    def _flash_via_windows(self, uf2: Path, drive: dict) -> None:
+        ps = find_powershell()
+        if not ps:
+            raise RuntimeError("No se encontró powershell.exe para copiar a la unidad de Windows.")
+        win_src = to_windows_path(uf2)
+        win_dest = drive["win_root"] + uf2.name
+        ps_cmd = (
+            f"$ErrorActionPreference = 'Stop'; "
+            f"Copy-Item -LiteralPath '{win_src}' -Destination '{win_dest}' -Force"
+        )
+        res = subprocess.run(
+            [ps, "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if res.returncode != 0:
+            err = (res.stderr or res.stdout or "").strip()
+            # nRF52840 reboots immediately on last block; verify if drive disappeared (success)
+            time.sleep(1.2)
+            still_there = any(
+                d["display_path"] == drive["display_path"] for d in find_uf2_drives_windows()
+            )
+            if still_there:
+                raise RuntimeError(err or f"PowerShell error {res.returncode}")
+
+    def _flash_via_linux(self, uf2: Path, drive: dict) -> None:
+        dest = drive["path"] / uf2.name
+        data = uf2.read_bytes()
+        try:
+            with dest.open("wb") as out:
+                out.write(data)
+                out.flush()
+                os.fsync(out.fileno())
+        except OSError as oe:
+            if oe.errno not in (errno.EIO, errno.ENODEV, errno.EROFS, errno.ENXIO):
+                raise
+        os.sync()
+
     def _start_flash(self, side: str, drive: dict) -> None:
         uf2 = self.left_uf2 if side == "left" else self.right_uf2
         if not uf2 or not uf2.exists():
@@ -806,24 +981,18 @@ class Lily58FlasherWindow(Gtk.Window):
         self.is_flashing = True
         self._update_buttons_state()
         side_es = "izquierda" if side == "left" else "derecha"
-        dest = drive["path"] / uf2.name
-        self._log(f"⚡ Flasheando mitad {side_es}: copiando {uf2.name} → {drive['path']} ...")
+        self._log(
+            f"⚡ Flasheando mitad {side_es}: copiando {uf2.name} → {drive['display_path']} ..."
+        )
 
         def worker():
             try:
                 if not is_valid_uf2(uf2):
                     raise RuntimeError("El archivo .uf2 no tiene cabecera válida.")
-                data = uf2.read_bytes()
-                try:
-                    with dest.open("wb") as out:
-                        out.write(data)
-                        out.flush()
-                        os.fsync(out.fileno())
-                except OSError as oe:
-                    # nRF52840 UF2 bootloader immediately resets and drops USB on last block
-                    if oe.errno not in (errno.EIO, errno.ENODEV, errno.EROFS, errno.ENXIO):
-                        raise
-                os.sync()
+                if drive["backend"] == "windows":
+                    self._flash_via_windows(uf2, drive)
+                else:
+                    self._flash_via_linux(uf2, drive)
                 time.sleep(1.0)
                 self._log(
                     f"✅ ¡Mitad {side_es} flasheada correctamente! El controlador se está reiniciando."
