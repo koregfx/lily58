@@ -196,6 +196,45 @@ def save_config(cfg: dict) -> None:
     os.chmod(CONFIG_FILE, stat.S_IRUSR | stat.S_IWUSR)
 
 
+def read_gh_hosts_token() -> Optional[str]:
+    """Read oauth_token for github.com from ~/.config/gh/hosts.yml (supports gh 2.4.0+)."""
+    gh_dir = Path(os.environ.get("GH_CONFIG_DIR") or (Path.home() / ".config" / "gh"))
+    hosts_file = gh_dir / "hosts.yml"
+    if not hosts_file.is_file():
+        return None
+    try:
+        in_github = False
+        for raw_line in hosts_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            indent = len(raw_line) - len(raw_line.lstrip(" "))
+            if indent == 0:
+                in_github = stripped.startswith("github.com:")
+                continue
+            if in_github and stripped.startswith("oauth_token:"):
+                val = stripped.split(":", 1)[1].strip().strip("'\"")
+                if val:
+                    return val
+    except Exception:
+        pass
+    return None
+
+
+def find_gh_binary() -> Optional[str]:
+    for cand in (
+        "gh",
+        "/usr/bin/gh",
+        "/usr/local/bin/gh",
+        "/snap/bin/gh",
+        str(Path.home() / ".local" / "bin" / "gh"),
+    ):
+        resolved = shutil.which(cand) or (cand if Path(cand).is_file() else None)
+        if resolved:
+            return resolved
+    return None
+
+
 def get_github_token() -> Optional[str]:
     cfg = load_config()
     token = (cfg.get("github_token") or "").strip()
@@ -204,10 +243,11 @@ def get_github_token() -> Optional[str]:
     env_token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
     if env_token:
         return env_token
-    if shutil.which("gh"):
+    gh_bin = find_gh_binary()
+    if gh_bin:
         try:
             res = subprocess.run(
-                ["gh", "auth", "token"],
+                [gh_bin, "auth", "token"],
                 capture_output=True,
                 text=True,
                 timeout=3,
@@ -217,7 +257,7 @@ def get_github_token() -> Optional[str]:
                 return res.stdout.strip()
         except Exception:
             pass
-    return None
+    return read_gh_hosts_token()
 
 
 def is_valid_uf2(path: Path) -> bool:
