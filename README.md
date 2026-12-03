@@ -9,7 +9,7 @@ Repositorio de configuración de firmware [ZMK](https://zmk.dev/) para **Halcyon
 | Teclado | Halcyon Lily58 (rev2) (`halcyon_lily58`) |
 | Controlador | Halcyon Wireless (`halcyon_wireless//zmk`), sin dongle (mitad izquierda como central) |
 | Batería | LiPo Battery board (`mod_battery_lipo`) en ambas mitades |
-| Módulo mitad izquierda | Halcyon Epaper Display (`mod_display_epaper_forest` + `mod_epaper_caps` con porcentaje de batería, indicador `CAPS ON` / `caps off` y logo K personalizado) |
+| Módulo mitad izquierda | Halcyon Epaper Display — Forest (`mod_display_epaper_forest` + `mod_epaper_caps` con porcentaje de batería compacto, icono de Caps Lock y logo K en la esquina) |
 | Módulo mitad derecha | Halcyon Rotary Encoder (`mod_encoder_right`) — giro: volumen, clic: Play/Pausa |
 | ZMK Studio | Habilitado en la mitad central (izquierda) |
 
