@@ -36,11 +36,25 @@ La mitad izquierda tiene ZMK Studio habilitado (`CONFIG_ZMK_STUDIO=y` y `studio-
 
 1. Conecta la mitad izquierda (central) por USB.
 2. Abre [ZMK Studio](https://zmk.studio/) en un navegador compatible (Chrome/Edge/Brave) y conecta el dispositivo.
-3. Desbloquea ZMK Studio desde el teclado usando la combinación configurada en el keymap por defecto de `halcyon_lily58`: mantén **Raise** y pulsa la tecla **5** (`&studio_unlock`).
+3. Desbloquea ZMK Studio desde el teclado entrando en la capa **Adjust** (mantén **NUMBER + SIMBOL**) y pulsa la tecla **6** (`&studio_unlock`).
+
+## Capas incluidas (`config/halcyon_lily58.keymap`)
+
+Layout adaptado desde tu configuración QMK de Corne a las 58 teclas de la Halcyon Lily58:
+
+- **0 — Base (`QWERTY`):** fila superior numérica (`ESC`, `1–0`, `` ` ``), tap-dance en `LSHFT` (doble toque = `CAPS`), pulgares interiores del Corne (`LGUI`, `NUMBER`, `SPACE` | `RET`, `SIMBOL`, `LALT`) y exteriores (`LALT` / `RGUI`). Las 2 teclas centrales inferiores quedan libres (`&none`) para configurarlas en ZMK Studio.
+- **1 — Number:** números, teclas `F1–F12` y flechas en `I/J/K/L`.
+- **2 — Symbol:** todos tus símbolos del Corne (`{}`, `()`, `[]`, `<>`, operadores y puntuación).
+- **3 — Adjust (`NUMBER + SIMBOL`):**
+  - Fila superior izquierda: `BT_CLR` y perfiles Bluetooth `BT_SEL 0..4`.
+  - Fila superior derecha (`6`): `&studio_unlock`.
+  - Bootloader (`&bootloader`), reset (`&sys_reset`), controles RGB, multimedia y accesos a las capas **Work** e **Isaac**.
+- **4 — Isaac:** capa de juego (`WASD` + flechas); vuelve a Base con la tecla `T`.
+- **5 — Work:** navegación con `HOME`/`END`, flechas y `RALT`; vuelve a Base con la tecla `T`.
 
 ## Personalización avanzada (opcional)
 
-- **Keymap por código:** por defecto se utiliza el keymap incluido en `splitkb/zmk-halcyon-module` (`halcyon_lily58.keymap`). Si prefieres versionar tu keymap en Git, añade `config/halcyon_lily58.keymap`.
+- **Keymap por código:** edita `config/halcyon_lily58.keymap`.
 - **Opciones Kconfig:** para sobrescribir opciones de ZMK (RGB, tiempos de suspensión, etc.), añade `config/halcyon_lily58.conf`.
 - **Reset de emparejamiento Bluetooth:** si necesitas desemparejar las mitades en algún momento, añade temporalmente a `build.yaml`:
   ```yaml
