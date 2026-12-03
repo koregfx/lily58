@@ -10,4 +10,4 @@ include:
     cmake-args: -DCONFIG_ZMK_STUDIO=y
     snippet: studio-rpc-usb-uart
   - board: halcyon_wireless//zmk
-    shield: halcyon_lily58_right mod_battery_lipo
+    shield: halcyon_lily58_right mod_battery_lipo mod_encoder_right

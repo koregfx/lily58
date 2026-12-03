@@ -10,7 +10,7 @@ Repositorio de configuración de firmware [ZMK](https://zmk.dev/) para **Halcyon
 | Controlador | Halcyon Wireless (`halcyon_wireless//zmk`), sin dongle (mitad izquierda como central) |
 | Batería | LiPo Battery board (`mod_battery_lipo`) en ambas mitades |
 | Módulo mitad izquierda | Halcyon Epaper Display — Forest (`mod_display_epaper_forest`) |
-| Módulo mitad derecha | Ninguno |
+| Módulo mitad derecha | Halcyon Rotary Encoder (`mod_encoder_right`) — giro: volumen, clic: Play/Pausa |
 | ZMK Studio | Habilitado en la mitad central (izquierda) |
 
 ## Compilar el firmware (GitHub Actions)
